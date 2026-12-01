@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from src.cache import client
 from src.database import pool
 from src.domain import contract, decision
+from src.domain import handover as handover_rules
 from src.enums import Role
 from src.models import audit
 from src.principal import require
@@ -30,6 +31,13 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": decision.RULE,
+        "handover_rule": {
+            "windows": handover_rules.HORIZON,
+            "directions": list(handover_rules.DIRECTIONS),
+            "threshold": handover_rules.ERROR_LINE,
+            "rule": handover_rules.RULE_TEXT,
+            "statuses": ["pending", "adopted", "retained", "insufficient"],
+        },
     }
 
 

@@ -48,6 +48,17 @@ curl --fail http://127.0.0.1:18281/api/auth/login \
 按 `requires_relief_bus` 返回分组数量和复核数，可把 `group_totals` 中的键传给 `group` 取得组内分页。各组同时汇总 `relief_bus_seats`。
 响应包含原始观测批次 SHA-256，便于下游追踪。
 
+## 六窗接班
+
+每个接班区块交出的都是未来六个半小时窗口。开窗前，在岗模型与候选模型各自留下双向预报；实到人数回齐后，按方向分别计算平均绝对误差，候选在**两岸都比在岗低**且**整体仍满足原误差线** `holdout_passenger_mae ≤ 17` 时才接班，否则由在岗继续值班。
+
+- `POST /api/handovers`：分析员用 `baseline_run_id`、`candidate_run_id`（均为成功的作业）开一个待核区块。
+- `POST /api/handovers/{id}/actuals`：以 `kind=arrival|correction` 写入实到人数。人数永远记在它所属的原窗，晚到不挪到当前窗。
+- `POST /api/handovers/{id}/report`：审核员发布正式报；重复发布返回第一份，并冻结当时的接班依据。
+- `GET /api/handovers`、`GET /api/handovers/{id}`、`GET /api/handovers/models`：查看区块、接班依据与各模型资格。
+
+更正若推翻一次接班，被推翻的模型即失格；此后凡是拿它作基准的后续区块，都会改按最近的仍合格模型复评。缺少当时的对照或复评尚未完成时，由仍合格的模型直接发新报。复评与更正并发时资格只会收窄，旧结果无法把已失格的模型恢复。已正式报过的窗沿用原报，回读带当时的接班依据。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。
@@ -62,7 +73,7 @@ curl --fail http://127.0.0.1:18281/api/auth/login \
 
 ## 源码
 
-- `backend/src/domain/` 定义观测、算法、复核门槛和样本。
+- `backend/src/domain/` 定义观测、算法、复核门槛、六窗接班规则（`handover.py`、`ledger.py`）和样本。
 - `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询。
 - `backend/src/worker.py` 执行后台任务。PostgreSQL 保存队列和领取租约，Redis 加速唤醒并执行请求配额。
 - `backend/migrations/` 保存数据库约束。角色、作业状态及审核枚举同时见 `backend/src/enums.py`。
